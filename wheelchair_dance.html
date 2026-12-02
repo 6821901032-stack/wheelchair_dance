@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>วีลแชร์แดนซ์ - Wheelchair Dance</title>
+    <!-- โหลดฟอนต์ภาษาไทย Kanit ที่ทันสมัยและอ่านง่าย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- โหลด Tailwind CSS สำหรับตกแต่ง UI แบบมินิมอล -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b071a;
+            font-family: 'Kanit', sans-serif;
+            touch-action: manipulation; /* ป้องกันการซูม/เลื่อนหน้าจอโดยไม่ตั้งใจบนมือถือ */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* สไตล์ปุ่มเลือกท่าเต้นแบบ Glassmorphism */
+        .dance-btn {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .dance-btn:active {
+            transform: scale(0.92);
+        }
+
+        .dance-btn.active {
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.85), rgba(139, 92, 246, 0.85));
+            border-color: rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 18px rgba(236, 72, 153, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+            transform: translateY(-4px);
+        }
+
+        /* แอนิเมชันเด้งสำหรับตัวเลข Combo */
+        @keyframes popBounce {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.35); }
+            100% { transform: scale(1); }
+        }
+
+        .combo-pop {
+            animation: popBounce 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden text-white">
+
+    <!-- เวทีแสดงผลหลักเต็มหน้าจอ -->
+    <canvas id="stageCanvas"></canvas>
+
+    <!-- UI มุมขวาบน: ตัวเลข Combo/Hype และปุ่มเปิด/ปิดเสียง -->
+    <div class="fixed top-4 right-4 z-20 flex items-center gap-2.5 pointer-events-none">
+        <!-- แสดง Combo / Hype -->
+        <div id="comboBadge" class="pointer-events-auto flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15 shadow-lg opacity-0 transition-opacity duration-300">
+            <span class="text-base sm:text-lg">🔥</span>
+            <span id="comboText" class="font-extrabold text-sm sm:text-base tracking-wide bg-gradient-to-r from-amber-300 via-pink-400 to-cyan-300 bg-clip-text text-transparent">x0</span>
+        </div>
+
+        <!-- ปุ่มเปิด/ปิดเสียงเพลง -->
+        <button id="audioToggleBtn" aria-label="เปิดหรือปิดเสียงเพลง" class="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg transition-transform active:scale-90 text-xl">
+            <span id="audioIcon">🔇</span>
+        </button>
+    </div>
+
+    <!-- ข้อความแนะนำสั้นๆ ด้านบนซ้าย (จางหายไปเองเมื่อเริ่มเล่น) -->
+    <div id="hintBadge" class="fixed top-4 left-4 z-10 px-3 py-1.5 rounded-full bg-black/30 backdrop-blur-sm border border-white/10 text-xs sm:text-sm text-white/75 pointer-events-none transition-opacity duration-700">
+        แตะจอ หรือกด <span class="text-pink-300 font-semibold">Space</span> เพื่อบูสต์!
+    </div>
+
+    <!-- UI ด้านล่าง: แถบเลือกท่าเต้น 5 ท่าแบบมินิมอล -->
+    <div class="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-xl">
+        <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5 p-1.5 sm:p-2 rounded-2xl bg-black/45 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
+            
+            <!-- ท่าที่ 1: โยกเบาๆ -->
+            <button data-move="0" class="dance-btn active flex flex-col items-center justify-center py-2 sm:py-2.5 px-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white cursor-pointer">
+                <span class="text-xl sm:text-2xl mb-0.5 leading-none">🎵</span>
+                <span class="text-[11px] sm:text-xs font-semibold truncate w-full text-center">โยกเบาๆ</span>
+            </button>
+
+            <!-- ท่าที่ 2: ยกล้อโชว์ -->
+            <button data-move="1" class="dance-btn flex flex-col items-center justify-center py-2 sm:py-2.5 px-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white cursor-pointer">
+                <span class="text-xl sm:text-2xl mb-0.5 leading-none">🔥</span>
+                <span class="text-[11px] sm:text-xs font-semibold truncate w-full text-center">ยกล้อโชว์</span>
+            </button>
+
+            <!-- ท่าที่ 3: หมุนติ้ว -->
+            <button data-move="2" class="dance-btn flex flex-col items-center justify-center py-2 sm:py-2.5 px-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white cursor-pointer">
+                <span class="text-xl sm:text-2xl mb-0.5 leading-none">🌀</span>
+                <span class="text-[11px] sm:text-xs font-semibold truncate w-full text-center">หมุนติ้ว</span>
+            </button>
+
+            <!-- ท่าที่ 4: โบกมือ -->
+            <button data-move="3" class="dance-btn flex flex-col items-center justify-center py-2 sm:py-2.5 px-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white cursor-pointer">
+                <span class="text-xl sm:text-2xl mb-0.5 leading-none">🙌</span>
+                <span class="text-[11px] sm:text-xs font-semibold truncate w-full text-center">โบกมือ</span>
+            </button>
+
+            <!-- ท่าที่ 5: ฟรีสไตล์ -->
+            <button data-move="4" class="dance-btn flex flex-col items-center justify-center py-2 sm:py-2.5 px-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white cursor-pointer">
+                <span class="text-xl sm:text-2xl mb-0.5 leading-none">⚡</span>
+                <span class="text-[11px] sm:text-xs font-semibold truncate w-full text-center">ฟรีสไตล์</span>
+            </button>
+
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ระบบเสียงดนตรีสังเคราะห์ (Web Audio API - Funk/Disco Groove 118 BPM)
+         * ============================================================================
+         */
+        class DiscoAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.isPlaying = false;
+                this.bpm = 118;
+                this.step = 0;
+                this.nextNoteTime = 0;
+                this.timerID = null;
+                // โน้ตเบสสไตล์ฟังก์ (ความถี่ Hz)
+                this.bassLine = [
+                    110, 0, 110, 130.81, 0, 146.83, 130.81, 0,
+                    98, 0, 98, 110, 130.81, 0, 146.83, 164.81
+                ];
+                // คอร์ดซินธ์เบาๆ
+                this.chordNotes = [220, 261.63, 329.63, 392.00]; // Am7
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.init();
+                if (this.isPlaying) {
+                    this.stop();
+                } else {
+                    this.start();
+                }
+                return this.isPlaying;
+            }
+
+            start() {
+                if (this.isPlaying) return;
+                this.init();
+                this.isPlaying = true;
+                this.step = 0;
+                this.nextNoteTime = this.ctx.currentTime + 0.05;
+                this.scheduler();
+            }
+
+            stop() {
+                this.isPlaying = false;
+                if (this.timerID) {
+                    clearTimeout(this.timerID);
+                    this.timerID = null;
+                }
+            }
+
+            scheduler() {
+                if (!this.isPlaying) return;
+                while (this.nextNoteTime < this.ctx.currentTime + 0.1) {
+                    this.scheduleNote(this.step, this.nextNoteTime);
+                    const secondsPerBeat = 60.0 / this.bpm;
+                    this.nextNoteTime += 0.25 * secondsPerBeat; // 16th notes
+                    this.step = (this.step + 1) % 16;
+                }
+                this.timerID = setTimeout(() => this.scheduler(), 25);
+            }
+
+            scheduleNote(step, time) {
+                // Kick Drum (Four-on-the-floor: จังหวะ 0, 4, 8, 12)
+                if (step % 4 === 0) {
+                    this.playKick(time);
+                }
+                // Snare / Clap (จังหวะ 4, 12)
+                if (step === 4 || step === 12) {
+                    this.playSnare(time);
+                }
+                // Hi-Hat (จังหวะเปิด-ปิดสไตล์ดิสโก้)
+                if (step % 2 === 0) {
+                    this.playHiHat(time, step % 4 === 2 ? 0.12 : 0.05);
+                }
+                // Funky Bass
+                const bassFreq = this.bassLine[step];
+                if (bassFreq > 0) {
+                    this.playBass(time, bassFreq);
+                }
+                // Disco Synth Stab (จังหวะ 2, 10)
+                if (step === 2 || step === 10) {
+                    this.playChord(time);
+                }
+            }
+
+            playKick(time) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.frequency.setValueAtTime(150, time);
+                osc.frequency.exponentialRampToValueAtTime(42, time + 0.12);
+
+                gain.gain.setValueAtTime(0.55, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+
+                osc.start(time);
+                osc.stop(time + 0.22);
+            }
+
+            playSnare(time) {
+                const bufferSize = this.ctx.sampleRate * 0.15;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1400;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.28, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.14);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(time);
+                noise.stop(time + 0.15);
+            }
+
+            playHiHat(time, duration) {
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 7000;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.12, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(time);
+                noise.stop(time + duration);
+            }
+
+            playBass(time, freq) {
+                const osc = this.ctx.createOscillator();
+                const filter = this.ctx.createBiquadFilter();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(freq, time);
+
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, time);
+                filter.frequency.exponentialRampToValueAtTime(220, time + 0.16);
+
+                gain.gain.setValueAtTime(0.2, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(time);
+                osc.stop(time + 0.19);
+            }
+
+            playChord(time) {
+                this.chordNotes.forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, time);
+
+                    gain.gain.setValueAtTime(0.04, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(time);
+                    osc.stop(time + 0.26);
+                });
+            }
+
+            // เสียงเอฟเฟกต์ตอนกด Boost หรือเปลี่ยนท่า
+            playBoostSfx() {
+                if (!this.isPlaying || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. ตัวแปรหลักและสถานะของเกม
+         * ============================================================================
+         */
+        const canvas = document.getElementById('stageCanvas');
+        const ctx = canvas.getContext('2d');
+        const audio = new DiscoAudioEngine();
+
+        const audioToggleBtn = document.getElementById('audioToggleBtn');
+        const audioIcon = document.getElementById('audioIcon');
+        const comboBadge = document.getElementById('comboBadge');
+        const comboText = document.getElementById('comboText');
+        const hintBadge = document.getElementById('hintBadge');
+        const danceBtns = document.querySelectorAll('.dance-btn');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const state = {
+            currentMove: 0, // 0: โยกเบาๆ, 1: ยกล้อโชว์, 2: หมุนติ้ว, 3: โบกมือ, 4: ฟรีสไตล์
+            time: 0,
+            bpm: 118,
+            combo: 0,
+            lastActionTime: 0,
+            boostEnergy: 0, // 0..1 พลังตอนกดบูสต์
+            flashAlpha: 0,
+            // ค่าแอนิเมชันที่ปรับแบบนุ่มนวล (Lerp)
+            smoothTilt: 0,
+            smoothOffsetX: 0,
+            smoothScaleX: 1,
+            wheelAngle: 0,
+            frontWheelAngle: 0,
+            particles: [],
+            floatingTexts: []
+        };
+
+        const MOVE_NAMES = ['โยกเบาๆ', 'ยกล้อโชว์!', 'หมุนติ้ว 360°', 'โบกมือสุดเหวี่ยง', 'ฟรีสไตล์จัดเต็ม!'];
+        const NEON_COLORS = ['#ff2a85', '#00f0ff', '#a855f7', '#facc15', '#34d399'];
+
+        /**
+         * ============================================================================
+         * 3. ระบบจัดการขนาดหน้าจอ (Responsive Canvas)
+         * ============================================================================
+         */
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * ============================================================================
+         * 4. ระบบพาร์ติเคิลและข้อความเด้ง (Particles & Floating Text)
+         * ============================================================================
+         */
+        function spawnParticles(x, y, count = 14, mode = 'burst') {
+            const symbols = ['🎵', '🎶', '✨', '⭐', '⚡'];
+            for (let i = 0; i < count; i++) {
+                const angle = mode === 'spark'
+                    ? (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.2
+                    : Math.random() * Math.PI * 2;
+                const speed = mode === 'spark' ? (2 + Math.random() * 4) : (2.5 + Math.random() * 6.5);
+                const isEmoji = mode !== 'spark' && Math.random() < 0.45;
+
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - (mode === 'spark' ? 2 : 1.5),
+                    size: isEmoji ? (14 + Math.random() * 12) : (3 + Math.random() * 5),
+                    color: NEON_COLORS[Math.floor(Math.random() * NEON_COLORS.length)],
+                    symbol: isEmoji ? symbols[Math.floor(Math.random() * symbols.length)] : null,
+                    life: 1.0,
+                    decay: 0.015 + Math.random() * 0.02,
+                    gravity: mode === 'spark' ? 0.18 : 0.06,
+                    rotation: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 0.15
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#fff') {
+            state.floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 1.0,
+                vy: -1.8
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 5. การควบคุมและโต้ตอบ (UI, Touch, Click, Keyboard)
+         * ============================================================================
+         */
+        function addCombo(x, y, label) {
+            state.combo++;
+            state.lastActionTime = performance.now();
+            comboText.textContent = `x${state.combo}`;
+            comboBadge.classList.remove('opacity-0');
+            comboBadge.classList.remove('combo-pop');
+            void comboBadge.offsetWidth; // trigger reflow
+            comboBadge.classList.add('combo-pop');
+
+            if (hintBadge && !hintBadge.classList.contains('opacity-0')) {
+                hintBadge.classList.add('opacity-0');
+            }
+
+            if (label) {
+                spawnFloatingText(x, y, label, NEON_COLORS[state.combo % NEON_COLORS.length]);
+            }
+        }
+
+        function selectMove(moveIndex) {
+            const idx = Math.max(0, Math.min(4, moveIndex));
+            state.currentMove = idx;
+
+            danceBtns.forEach((btn, i) => {
+                btn.classList.toggle('active', i === idx);
+            });
+
+            const cx = width / 2;
+            const cy = height * 0.52;
+            spawnParticles(cx, cy, 16, 'burst');
+            addCombo(cx, cy - 100, MOVE_NAMES[idx]);
+            state.boostEnergy = Math.min(1, state.boostEnergy + 0.45);
+            audio.playBoostSfx();
+        }
+
+        function triggerBoost(clientX, clientY) {
+            const x = clientX !== undefined ? clientX : width / 2;
+            const y = clientY !== undefined ? clientY : height * 0.52;
+
+            state.boostEnergy = 1.0;
+            state.flashAlpha = 0.25;
+            spawnParticles(x, y, 22, 'burst');
+            addCombo(x, y - 30, 'บูสต์! ⚡');
+            audio.playBoostSfx();
+        }
+
+        // ผูกปุ่มเลือกท่าเต้นทั้ง 5 ปุ่ม
+        danceBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const moveIdx = parseInt(btn.getAttribute('data-move'), 10);
+                selectMove(moveIdx);
+            });
+        });
+
+        // ปุ่มเปิด/ปิดเสียง
+        audioToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const playing = audio.toggle();
+            audioIcon.textContent = playing ? '🔊' : '🔇';
+            audioToggleBtn.classList.toggle('border-pink-400', playing);
+            audioToggleBtn.classList.toggle('shadow-[0_0_15px_rgba(236,72,153,0.6)]', playing);
+        });
+
+        // แตะ/คลิกบน Canvas เพื่อบูสต์
+        canvas.addEventListener('pointerdown', (e) => {
+            triggerBoost(e.clientX, e.clientY);
+        });
+
+        // รองรับคีย์บอร์ด PC (ปุ่ม 1-5, Spacebar, M)
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (e.key >= '1' && e.key <= '5') {
+                selectMove(parseInt(e.key, 10) - 1);
+            } else if (e.code === 'Space') {
+                e.preventDefault();
+                triggerBoost(width / 2, height * 0.5);
+            } else if (e.key.toLowerCase() === 'm') {
+                const playing = audio.toggle();
+                audioIcon.textContent = playing ? '🔊' : '🔇';
+            }
+        });
+
+        /**
+         * ============================================================================
+         * 6. ระบบวาดฉากหลัง (Neon Disco Stage & Spotlights)
+         * ============================================================================
+         */
+        function drawStage(beatPhase, beatPulse) {
+            // พื้นหลังไล่สีกลางคืนสไตล์ดิสโก้
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, '#090518');
+            bgGrad.addColorStop(0.55, '#190b33');
+            bgGrad.addColorStop(1, '#0b071a');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // แสงออร่ากลางเวทีเต้นตามจังหวะ
+            const horizonY = height * 0.62;
+            const glowRadius = Math.min(width, height) * (0.45 + beatPulse * 0.1 + state.boostEnergy * 0.15);
+            const centerGlow = ctx.createRadialGradient(width / 2, horizonY - 40, 10, width / 2, horizonY - 40, glowRadius);
+            centerGlow.addColorStop(0, `rgba(236, 72, 153, ${0.28 + beatPulse * 0.15})`);
+            centerGlow.addColorStop(0.5, `rgba(139, 92, 246, ${0.14 + beatPulse * 0.08})`);
+            centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = centerGlow;
+            ctx.fillRect(0, 0, width, height);
+
+            // แสงสปอตไลท์ส่องลงมาจากด้านบนขยับตามจังหวะ
+            const spotlights = [
+                { x: width * 0.2, angle: Math.sin(state.time * 1.4) * 0.35 + 0.25, color: 'rgba(0, 240, 255, 0.12)' },
+                { x: width * 0.8, angle: Math.cos(state.time * 1.3) * 0.35 - 0.25, color: 'rgba(255, 42, 133, 0.12)' },
+                { x: width * 0.5, angle: Math.sin(state.time * 2.1) * 0.2, color: 'rgba(168, 85, 247, 0.1)' }
+            ];
+
+            spotlights.forEach(spot => {
+                ctx.save();
+                ctx.translate(spot.x, -20);
+                ctx.rotate(spot.angle);
+                const beamGrad = ctx.createLinearGradient(0, 0, 0, height * 0.9);
+                beamGrad.addColorStop(0, spot.color);
+                beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.moveTo(-25, 0);
+                ctx.lineTo(25, 0);
+                ctx.lineTo(140 + beatPulse * 30, height * 0.95);
+                ctx.lineTo(-140 - beatPulse * 30, height * 0.95);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // พื้นฟลอร์เต้นรำแบบ Perspective Grid
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, horizonY, width, height - horizonY);
+            ctx.clip();
+
+            const floorGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+            floorGrad.addColorStop(0, '#1e0b36');
+            floorGrad.addColorStop(1, '#090414');
+            ctx.fillStyle = floorGrad;
+            ctx.fillRect(0, horizonY, width, height - horizonY);
+
+            // เส้นตารางแนวนอน (Perspective)
+            ctx.strokeStyle = `rgba(0, 240, 255, ${0.22 + beatPulse * 0.18})`;
+            ctx.lineWidth = 1.5;
+            const rows = 8;
+            for (let i = 0; i <= rows; i++) {
+                const t = Math.pow(i / rows, 1.8);
+                const y = horizonY + t * (height - horizonY);
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+
+            // เส้นตารางแนวตั้งพุ่งเข้าหาจุดศูนย์กลาง
+            const cols = 12;
+            const vanishX = width / 2;
+            const vanishY = horizonY - height * 0.18;
+            for (let i = -cols; i <= cols; i++) {
+                const bottomX = vanishX + i * (width / 6);
+                ctx.beginPath();
+                ctx.moveTo(vanishX, vanishY);
+                ctx.lineTo(bottomX, height);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // เส้นขอบเวทีเรืองแสง
+            ctx.strokeStyle = `rgba(236, 72, 153, ${0.5 + beatPulse * 0.4})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(0, horizonY);
+            ctx.lineTo(width, horizonY);
+            ctx.stroke();
+
+            // แสงแฟลชเบาๆ เมื่อกดบูสต์
+            if (state.flashAlpha > 0.01) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${state.flashAlpha})`;
+                ctx.fillRect(0, 0, width, height);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 7. ระบบวาดตัวละครและวีลแชร์สปอร์ต (Procedural Animation)
+         * ============================================================================
+         */
+        function drawWheel(x, y, radius, angle, glowColor) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+
+            // ยางล้อด้านนอก
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = radius * 0.22;
+            ctx.stroke();
+
+            // ขอบล้อเรืองแสงสไตล์สปอร์ต
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * 0.85, 0, Math.PI * 2);
+            ctx.strokeStyle = glowColor;
+            ctx.lineWidth = 3.5;
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 10;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // ซี่ล้อ 8 ซี่ หมุนได้จริง
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 8; i++) {
+                const a = (i * Math.PI) / 4;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(a) * radius * 0.82, Math.sin(a) * radius * 0.82);
+                ctx.stroke();
+            }
+
+            // ดุมล้อตรงกลาง
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * 0.18, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawArm(shoulderX, shoulderY, elbowX, elbowY, handX, handY, color, skinColor) {
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // แขนเสื้อ
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 15;
+            ctx.beginPath();
+            ctx.moveTo(shoulderX, shoulderY);
+            ctx.lineTo(elbowX, elbowY);
+            ctx.stroke();
+
+            // แขนท่อนล่าง
+            ctx.strokeStyle = skinColor;
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.moveTo(elbowX, elbowY);
+            ctx.lineTo(handX, handY);
+            ctx.stroke();
+
+            // มือ
+            ctx.fillStyle = skinColor;
+            ctx.beginPath();
+            ctx.arc(handX, handY, 8.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawWheelchairDancer(beatPhase, beatPulse) {
+            // คำนวณขนาดตัวละครให้พอดีกับทั้งมือถือและ PC
+            const baseScale = Math.min(width / 420, height / 620, 1.35);
+            const scale = Math.max(0.72, baseScale);
+
+            const groundY = height * 0.73;
+            const centerX = width / 2;
+
+            // กำหนดท่าทางเป้าหมายตามท่าเต้นที่เลือก
+            let targetTilt = 0;
+            let targetOffsetX = 0;
+            let targetScaleX = 1;
+            let bounceY = 0;
+            let headBob = Math.sin(beatPhase * Math.PI * 2) * 5;
+            let headTilt = Math.sin(beatPhase * Math.PI) * 0.12;
+            let bodyLean = 0;
+
+            // ตำแหน่งแขน (เทียบกับไหล่)
+            let leftArmWave = 0;
+            let rightArmWave = 0;
+            let armsUp = false;
+
+            const t = state.time;
+            const move = state.currentMove;
+
+            if (move === 0) {
+                // ท่าที่ 1: โยกเบาๆ (Groove)
+                targetOffsetX = Math.sin(beatPhase * Math.PI) * 28;
+                bounceY = Math.abs(Math.sin(beatPhase * Math.PI)) * -6;
+                bodyLean = Math.sin(beatPhase * Math.PI) * 0.08;
+                state.wheelAngle = targetOffsetX * 0.035;
+                state.frontWheelAngle = targetOffsetX * 0.08;
+            } else if (move === 1) {
+                // ท่าที่ 2: ยกล้อโชว์ (Wheelie)
+                targetTilt = -0.52 + Math.sin(beatPhase * Math.PI * 2) * 0.08;
+                bounceY = Math.sin(beatPhase * Math.PI * 2) * -4;
+                bodyLean = -0.15;
+                armsUp = true;
+                leftArmWave = Math.sin(beatPhase * Math.PI * 2) * 0.35;
+                rightArmWave = Math.cos(beatPhase * Math.PI * 2) * 0.35;
+                state.wheelAngle += 0.04;
+            } else if (move === 2) {
+                // ท่าที่ 3: หมุนติ้ว (Spin 360)
+                const spinAngle = t * 5.2;
+                targetScaleX = Math.cos(spinAngle);
+                // ป้องกันการบางจนหายไปตอนพลิกด้าน
+                if (Math.abs(targetScaleX) < 0.12) targetScaleX = targetScaleX >= 0 ? 0.12 : -0.12;
+                targetTilt = -0.12;
+                bounceY = -Math.abs(Math.sin(spinAngle)) * 8;
+                armsUp = true;
+                leftArmWave = 0.6;
+                rightArmWave = -0.6;
+                state.wheelAngle += 0.22;
+                state.frontWheelAngle += 0.35;
+                // ปล่อยประกายไฟที่ล้อเวลาหมุน
+                if (Math.random() < 0.35) {
+                    spawnParticles(centerX + (Math.random() - 0.5) * 40, groundY - 5, 1, 'spark');
+                }
+            } else if (move === 3) {
+                // ท่าที่ 4: โบกมือ (Wave)
+                bounceY = -Math.abs(Math.sin(beatPhase * Math.PI)) * 18;
+                targetTilt = Math.sin(beatPhase * Math.PI) * 0.1;
+                bodyLean = Math.sin(beatPhase * Math.PI) * 0.12;
+                armsUp = true;
+                leftArmWave = Math.sin(beatPhase * Math.PI * 2) * 0.85;
+                rightArmWave = Math.sin(beatPhase * Math.PI * 2) * 0.85;
+                state.wheelAngle += Math.sin(beatPhase * Math.PI) * 0.06;
+            } else if (move === 4) {
+                // ท่าที่ 5: ฟรีสไตล์ (Freestyle Combo)
+                const subPhase = Math.floor(t * 0.8) % 3;
+                bounceY = -Math.abs(Math.sin(beatPhase * Math.PI * 2)) * 16;
+                armsUp = true;
+                leftArmWave = Math.sin(t * 9) * 0.9;
+                rightArmWave = Math.cos(t * 9) * 0.9;
+                if (subPhase === 0) {
+                    targetTilt = -0.58 + Math.sin(t * 8) * 0.1;
+                    state.wheelAngle += 0.15;
+                } else if (subPhase === 1) {
+                    targetScaleX = Math.cos(t * 6.5);
+                    if (Math.abs(targetScaleX) < 0.14) targetScaleX = targetScaleX >= 0 ? 0.14 : -0.14;
+                    targetTilt = -0.2;
+                    state.wheelAngle += 0.25;
+                } else {
+                    targetOffsetX = Math.sin(t * 5) * 40;
+                    targetTilt = Math.sin(t * 10) * 0.15;
+                    state.wheelAngle += 0.18;
+                }
+                if (Math.random() < 0.4) {
+                    spawnParticles(centerX + state.smoothOffsetX * scale, groundY - 10, 1, 'spark');
+                }
+            }
+
+            // เพิ่มเอฟเฟกต์กระโดดเมื่อกด Boost
+            const boostHop = Math.sin(state.boostEnergy * Math.PI) * -32;
+
+            // ปรับค่าให้เคลื่อนไหวสมูท (Linear Interpolation)
+            state.smoothTilt += (targetTilt - state.smoothTilt) * 0.15;
+            state.smoothOffsetX += (targetOffsetX - state.smoothOffsetX) * 0.12;
+            state.smoothScaleX += (targetScaleX - state.smoothScaleX) * 0.25;
+
+            // วาดเงาใต้ตัวละครบนฟลอร์
+            ctx.save();
+            const shadowScale = 1 - Math.abs(bounceY + boostHop) * 0.008;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(centerX + state.smoothOffsetX * scale, groundY + 6 * scale, 72 * scale * shadowScale, 14 * scale * shadowScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // เริ่มวาดตัวละครและวีลแชร์ (จุดหมุนอยู่ที่ดุมล้อหลังเพื่อยกล้อได้สมจริง!)
+            ctx.save();
+            const rearAxleX = centerX + state.smoothOffsetX * scale;
+            const rearAxleY = groundY - 46 * scale + (bounceY + boostHop) * scale;
+
+            ctx.translate(rearAxleX, rearAxleY);
+            ctx.scale(scale * state.smoothScaleX, scale);
+            ctx.rotate(state.smoothTilt);
+
+            // สีประจำตัวละคร
+            const skinColor = '#ffcca8';
+            const shirtColor = '#ff2a85';
+            const hoodieAccent = '#00f0ff';
+            const pantsColor = '#2563eb';
+            const frameColor = '#00f0ff';
+
+            // 1. แขนซ้าย (อยู่ด้านหลังตัว)
+            const shoulderX = -6 + bodyLean * 20;
+            const shoulderY = -92 + headBob * 0.4;
+            let lElbowX, lElbowY, lHandX, lHandY;
+            if (armsUp) {
+                lElbowX = shoulderX + 22;
+                lElbowY = shoulderY - 26 + Math.sin(leftArmWave) * 14;
+                lHandX = lElbowX + 18 + Math.sin(leftArmWave) * 24;
+                lHandY = lElbowY - 34 + Math.cos(leftArmWave) * 10;
+            } else {
+                lElbowX = shoulderX + 16;
+                lElbowY = shoulderY + 26;
+                lHandX = 16 + Math.sin(beatPhase * Math.PI) * 12;
+                lHandY = -28;
+            }
+            drawArm(shoulderX + 8, shoulderY, lElbowX, lElbowY, lHandX, lHandY, '#db2777', skinColor);
+
+            // 2. โครงวีลแชร์สปอร์ต (ด้านหลัง)
+            ctx.strokeStyle = frameColor;
+            ctx.lineWidth = 7;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // พนักพิงและเบาะนั่ง
+            ctx.beginPath();
+            ctx.moveTo(-26, -82); // บนพนักพิง
+            ctx.lineTo(-22, -26); // มุมเบาะหลัง
+            ctx.lineTo(36, -24);  // ปลายเบาะหน้า
+            ctx.lineTo(54, 24);   // ขาตั้งที่วางเท้า
+            ctx.lineTo(70, 24);   // ที่วางเท้า
+            ctx.stroke();
+
+            // แกนเชื่อมล้อหน้า
+            ctx.beginPath();
+            ctx.moveTo(36, -24);
+            ctx.lineTo(48, 30);
+            ctx.stroke();
+
+            // เบาะรองนั่งสีเข้ม
+            ctx.strokeStyle = '#1e1b4b';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(-20, -29);
+            ctx.lineTo(34, -27);
+            ctx.stroke();
+
+            // ล้อหน้าขนาดเล็ก (Caster Wheel)
+            drawWheel(48, 34, 13, state.frontWheelAngle, '#facc15');
+
+            // 3. ขาและรองเท้าผ้าใบของตัวละคร
+            ctx.strokeStyle = pantsColor;
+            ctx.lineWidth = 18;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-6, -34); // สะโพก
+            ctx.lineTo(36, -34); // เข่า
+            ctx.lineTo(54, 14);  // ข้อเท้า
+            ctx.stroke();
+
+            // รองเท้าผ้าใบสุดเท่
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(46, 8, 28, 13, 6);
+            ctx.fill();
+            ctx.fillStyle = '#ff2a85';
+            ctx.fillRect(50, 17, 22, 4);
+
+            // 4. ลำตัว (เสื้อฮู้ดสปอร์ต)
+            ctx.save();
+            ctx.translate(-8, -36);
+            ctx.rotate(bodyLean);
+
+            ctx.fillStyle = shirtColor;
+            ctx.beginPath();
+            ctx.roundRect(-18, -62, 38, 62, 16);
+            ctx.fill();
+
+            // แถบสีนีออนบนเสื้อ
+            ctx.fillStyle = hoodieAccent;
+            ctx.fillRect(-16, -28, 34, 8);
+
+            // 5. หัวและใบหน้ายิ้มแย้ม
+            ctx.save();
+            ctx.translate(4, -74 + headBob);
+            ctx.rotate(headTilt);
+
+            // ใบหน้า
+            ctx.fillStyle = skinColor;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ผมทรงเท่ๆ
+            ctx.fillStyle = '#1e1b4b';
+            ctx.beginPath();
+            ctx.arc(-2, -6, 27, Math.PI * 0.95, Math.PI * 2.05);
+            ctx.fill();
+            // ปอยผมด้านหน้า
+            ctx.beginPath();
+            ctx.ellipse(12, -24, 14, 7, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ผ้าคาดหัวนีออน
+            ctx.strokeStyle = '#00f0ff';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(-25, -10);
+            ctx.quadraticCurveTo(0, -16, 25, -9);
+            ctx.stroke();
+
+            // ตา (ยิ้มหยีเวลาบูสต์หรือฟรีสไตล์)
+            ctx.strokeStyle = '#1e1b4b';
+            ctx.fillStyle = '#1e1b4b';
+            ctx.lineWidth = 3;
+            if (state.boostEnergy > 0.3 || move === 4) {
+                // ตายิ้มมีความสุข ^ ^
+                ctx.beginPath();
+                ctx.arc(10, -2, 5, Math.PI * 1.1, Math.PI * 1.9);
+                ctx.stroke();
+            } else {
+                // ตากลมสดใส
+                ctx.beginPath();
+                ctx.arc(11, -3, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                // แววตา
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(12.2, -4.2, 1.3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // แก้มชมพูระเรื่อ
+            ctx.fillStyle = 'rgba(255, 42, 133, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(12, 6, 5.5, 3.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ปากยิ้มกว้าง
+            ctx.strokeStyle = '#1e1b4b';
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.arc(10, 6, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+
+            // หูฟัง DJ สุดเท่
+            ctx.fillStyle = '#a855f7';
+            ctx.beginPath();
+            ctx.roundRect(-14, -8, 12, 18, 6);
+            ctx.fill();
+            ctx.fillStyle = '#00f0ff';
+            ctx.beginPath();
+            ctx.roundRect(-11, -5, 6, 12, 3);
+            ctx.fill();
+
+            ctx.restore(); // จบส่วนหัว
+            ctx.restore(); // จบส่วนลำตัว
+
+            // 6. ล้อหลังขนาดใหญ่ (อยู่ด้านหน้าโครงรถ)
+            drawWheel(0, 0, 44, state.wheelAngle, '#ff2a85');
+
+            // 7. แขนขวา (อยู่ด้านหน้าสุด)
+            let rElbowX, rElbowY, rHandX, rHandY;
+            if (armsUp) {
+                rElbowX = shoulderX - 16;
+                rElbowY = shoulderY - 24 + Math.cos(rightArmWave) * 14;
+                rHandX = rElbowX - 14 + Math.sin(rightArmWave) * 26;
+                rHandY = rElbowY - 36 + Math.sin(rightArmWave) * 10;
+            } else {
+                rElbowX = shoulderX - 14;
+                rElbowY = shoulderY + 28;
+                // มือจับขอบล้อเข็นตามจังหวะ
+                rHandX = Math.sin(beatPhase * Math.PI) * 16 - 4;
+                rHandY = -28 + Math.cos(beatPhase * Math.PI) * 4;
+            }
+            drawArm(shoulderX - 6, shoulderY, rElbowX, rElbowY, rHandX, rHandY, shirtColor, skinColor);
+
+            ctx.restore(); // จบการวาดตัวละคร
+        }
+
+        /**
+         * ============================================================================
+         * 8. อัปเดตและวาดพาร์ติเคิล + ข้อความเด้ง
+         * ============================================================================
+         */
+        function updateAndDrawEffects() {
+            // พาร์ติเคิล
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += p.gravity;
+                p.rotation += p.rotSpeed;
+                p.life -= p.decay;
+
+                if (p.life <= 0) {
+                    state.particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation);
+
+                if (p.symbol) {
+                    ctx.font = `${p.size}px Kanit, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(p.symbol, 0, 0);
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.shadowColor = p.color;
+                    ctx.shadowBlur = 8;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size * p.life, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // ข้อความเด้ง (Floating Text)
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life -= 0.022;
+
+                if (ft.life <= 0) {
+                    state.floatingTexts.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = '800 20px Kanit, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ft.color;
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 6;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. ลูปหลักของเกม (60fps Animation Loop)
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+
+        function animate(now) {
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            state.time += dt;
+
+            // คำนวณจังหวะบีทตาม BPM
+            const beatsPerSec = state.bpm / 60;
+            const beatPhase = (state.time * beatsPerSec) % 1;
+            const beatPulse = Math.pow(1 - beatPhase, 3); // เด้งแรงต้นจังหวะแล้วค่อยๆ ลด
+
+            // ลดค่า Boost และ Flash ลงเรื่อยๆ
+            state.boostEnergy = Math.max(0, state.boostEnergy - dt * 2.2);
+            state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.5);
+
+            // รีเซ็ต Combo หากไม่ได้กดอะไรเลยนานเกิน 6 วินาที
+            if (state.combo > 0 && now - state.lastActionTime > 6000) {
+                state.combo = 0;
+                comboBadge.classList.add('opacity-0');
+            }
+
+            // วาดทุกองค์ประกอบลง Canvas
+            drawStage(beatPhase, beatPulse);
+            drawWheelchairDancer(beatPhase, beatPulse);
+            updateAndDrawEffects();
+
+            requestAnimationFrame(animate);
+        }
+
+        // เริ่มต้นเกมทันทีเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = function () {
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
